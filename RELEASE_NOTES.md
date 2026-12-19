@@ -1,5 +1,8 @@
 # Release notes
 
+## 0.7.2
+- **Fix: keyboard could be missing at the lock screen after a restart.** Before the first unlock, Lafz now starts as a basic keyboard so you can always type your password. Swipe typing, Roman Urdu/Arabic engines and contact or dictionary syncing start after you unlock. A failing optional feature no longer crashes the keyboard. Also fixes a rare startup race that could crash the keyboard on launch.
+
 ## 0.7.1
 - **Live words while speaking.** Your words appear as you talk and are finalized when you stop. Final results also arrive faster. Turn it off in Settings → Voice typing.
 - **New words spelled by sound.** Roman Urdu words the keyboard does not know are now spelled in Urdu by how they sound, so names and new words still get Urdu suggestions.

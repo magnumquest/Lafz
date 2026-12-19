@@ -501,11 +501,27 @@ public class LatinIME extends InputMethodService implements
         super.onCreate();
 
         loadSettings();
-        mClipboardHistoryManager.onCreate();
+        try {
+            mClipboardHistoryManager.onCreate();
+        } catch (Throwable t) {
+            Log.e(TAG, "clipboard history init failed", t);
+        }
         mHandler.onCreate();
-        mReceiver.register(this);
+        try {
+            mReceiver.register(this);
+        } catch (Throwable t) {
+            Log.e(TAG, "receiver registration failed", t);
+        }
 
         StatsUtils.onCreate(mSettings.getCurrent(), mRichImm);
+    }
+
+    private boolean isUserLockedSafe() {
+        try {
+            return helium314.keyboard.compat.IsLockedCompatKt.isUserLocked(this);
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     private void loadSettings() {
@@ -514,21 +530,35 @@ public class LatinIME extends InputMethodService implements
         final InputAttributes inputAttributes = new InputAttributes(
                 editorInfo, isFullscreenMode(), getPackageName());
         mSettings.loadSettings(this, locale, inputAttributes);
-        // Roman -> Urdu / Arabic: parse the model in the background now, not on the first keystroke
-        final RomanScript romanScript = RomanScript.of(locale);
-        if (romanScript != null) romanScript.engine(this);
         final SettingsValues currentSettingsValues = mSettings.getCurrent();
-        // The English keyboard can offer Roman Urdu next-word suggestions too. Build its large
-        // spelling index in the model-loader thread instead of on the first suggestion request.
-        if (locale.getLanguage().equals("en") && currentSettingsValues.mRomanUrduOnEnglish)
-            RomanScript.URDU.preloadRomanUrduLexicon(this);
-        // swipe typing: load the decoder in the background now, never on the first swipe. With swipe off nothing of it
-        // is loaded, and anything loaded earlier is released.
-        if (currentSettingsValues.mGestureInputEnabled) {
-            helium314.keyboard.latin.gesture.SwipeDiagnostics.INSTANCE.init(this);
-            Suggest.preloadSwipeEngine(this, locale, currentSettingsValues.mGestureEngine);
-        } else {
-            mInputLogic.mSuggest.releaseSwipeEngine();
+        // Before the first unlock only a basic keyboard is needed (to type the lock screen password), and credential
+        // encrypted storage is unavailable. Optional features are skipped; the process restarts after unlock.
+        // Each is also guarded, so a failing optional feature can never take the keyboard down.
+        final boolean userLocked = isUserLockedSafe();
+        if (!userLocked) {
+            try {
+                // Roman -> Urdu / Arabic: parse the model in the background now, not on the first keystroke
+                final RomanScript romanScript = RomanScript.of(locale);
+                if (romanScript != null) romanScript.engine(this);
+                // The English keyboard can offer Roman Urdu next-word suggestions too. Build its large
+                // spelling index in the model-loader thread instead of on the first suggestion request.
+                if (locale.getLanguage().equals("en") && currentSettingsValues.mRomanUrduOnEnglish)
+                    RomanScript.URDU.preloadRomanUrduLexicon(this);
+            } catch (Throwable t) {
+                Log.e(TAG, "Roman script preload failed", t);
+            }
+            try {
+                // swipe typing: load the decoder in the background now, never on the first swipe. With swipe off nothing of it
+                // is loaded, and anything loaded earlier is released.
+                if (currentSettingsValues.mGestureInputEnabled) {
+                    helium314.keyboard.latin.gesture.SwipeDiagnostics.INSTANCE.init(this);
+                    Suggest.preloadSwipeEngine(this, locale, currentSettingsValues.mGestureEngine);
+                } else {
+                    mInputLogic.mSuggest.releaseSwipeEngine();
+                }
+            } catch (Throwable t) {
+                Log.e(TAG, "swipe engine preload failed", t);
+            }
         }
         AudioAndHapticFeedbackManager.getInstance().onSettingsChanged(currentSettingsValues);
         // This method is called on startup and language switch, before the new layout has

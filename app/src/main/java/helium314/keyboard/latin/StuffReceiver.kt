@@ -14,6 +14,7 @@ import android.os.Process
 import android.provider.ContactsContract
 import android.provider.UserDictionary.Words
 import androidx.core.content.ContextCompat
+import helium314.keyboard.compat.isUserLocked
 import helium314.keyboard.dictionarypack.DictionaryPackConstants
 import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.keyboard.emoji.EmojiSearchActivity
@@ -84,7 +85,8 @@ class StuffReceiver(latinIME: LatinIME) {
         if (FoldableUtils.isFoldable)
             foldableObserver = FoldableObserver(context)
 
-        updateDictionaryObservers(context)
+        // contacts and user dictionary providers are not available before the first unlock
+        if (!isUserLocked(context)) runCatching { updateDictionaryObservers(context) }
     }
 
     fun unregisterAll(context: Context) {
@@ -96,8 +98,8 @@ class StuffReceiver(latinIME: LatinIME) {
             context.unregisterReceiver(restartAfterDeviceUnlockReceiver)
         context.unregisterReceiver(emojiSearchReceiver)
         unregisterAppsReceiver(context)
-        unregisterPersonalDictObserver(context)
-        unregisterContactsObserver(context)
+        runCatching { unregisterPersonalDictObserver(context) }
+        runCatching { unregisterContactsObserver(context) }
     }
 
     fun updateDictionaryObservers(context: Context) {
